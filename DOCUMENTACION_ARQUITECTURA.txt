@@ -1,0 +1,777 @@
+================================================================================
+                    DOCUMENTACIÓN TÉCNICA - PROYECTO PAC-MAN
+                           Arquitectura y Patrones de Diseño
+================================================================================
+
+ÍNDICE:
+1. Visión General del Proyecto
+2. Arquitectura Principal (MVVM)
+3. Clases Más Relevantes
+4. Patrones de Diseño Implementados
+5. Patrón Observer - Ubicaciones y Uso
+6. Flujo de la Aplicación
+7. Áreas Probables de Cambios
+8. Terminología y Conceptos Avanzados
+9. Líneas de Código Complejas Explicadas
+
+================================================================================
+1. VISIÓN GENERAL DEL PROYECTO
+================================================================================
+
+El proyecto es un juego Pac-Man desarrollado en C# usando Avalonia UI Framework.
+Sigue la arquitectura MVVM (Model-View-ViewModel) y implementa principios SOLID.
+
+TECNOLOGÍAS PRINCIPALES:
+- C# .NET 9.0
+- Avalonia UI (framework multiplataforma)
+- MVVM Pattern
+- Dependency Injection
+- Observer Pattern
+
+ESTRUCTURA PRINCIPAL:
+Capstone/
+├── Views/               # Interfaz de usuario (AXAML + CodeBehind)
+├── ViewModels/          # Lógica de presentación y binding
+├── Models/              # Lógica de negocio y entidades
+│   ├── Entities/        # Entidades del juego
+│   ├── Services/        # Servicios de negocio
+│   └── Map/            # Gestión del mapa
+└── Assets/             # Recursos gráficos
+
+================================================================================
+2. ARQUITECTURA PRINCIPAL (MVVM)
+================================================================================
+
+MODEL:
+- Entidades: Player, Ghost, GameMap
+- Servicios: ScoreManager, LifeManager, GhostManager
+- Lógica de negocio pura sin dependencias de UI
+
+VIEW:
+- GameBoardControl.axaml (interfaz del juego)
+- StartMenuControl.axaml (menú principal)
+- GameOverControl.axaml (pantalla de game over)
+
+VIEWMODEL:
+- GameBoardViewModel (coordinador principal)
+- StartMenuViewModel (menú)
+- Maneja binding de datos y comandos
+
+================================================================================
+3. CLASES MÁS RELEVANTES
+================================================================================
+
+3.1 GAMEBOARD VIEWMODEL (ViewModels/GameBoardViewModel.cs)
+=====================================================
+**PROPÓSITO**: Coordinador principal del juego, maneja UI binding y eventos.
+
+RESPONSABILIDADES:
+- Binding de propiedades a la UI (Score, Lives, Ghosts)
+- Manejo de comandos (PlayAgain, GoToMenu, MovePlayer)
+- Coordinación entre servicios
+- Gestión de estados de Game Over/Victory
+
+DEPENDENCIAS INYECTADAS (8):
+- IMapRenderer: Renderizado del mapa
+- IPlayerMovementController: Control de movimiento del jugador
+- IGameEventCoordinator: Coordinación de eventos del juego
+- IGameInitializer: Inicialización del juego
+- IGhostManager: Gestión de fantasmas
+- IGameController: Control del ciclo de juego
+- IGameStateManager: Estado del juego
+- IGameInitializationService: Servicio de inicialización
+
+MÉTODOS CLAVE:
+- InitializeGame(): Configura todo el juego
+- MovePlayer(string direction): Procesa input del usuario
+- OnGameOver()/OnVictoryAchieved(): Manejo de fin de juego
+
+3.2 GAME CONTROLLER (ViewModels/GameController.cs)
+===============================================
+**PROPÓSITO**: Controla el ciclo principal del juego con timer centralizado.
+
+LÍNEA CLAVE:
+```csharp
+_gameUpdateTimer = new DispatcherTimer
+{
+    Interval = TimeSpan.FromMilliseconds(50) // 20 FPS
+};
+```
+
+RESPONSABILIDADES:
+- Timer principal del juego (50ms = 20 FPS)
+- Actualización sincronizada de jugador y fantasmas
+- Control de inicio/parada del juego
+
+MÉTODOS PRINCIPALES:
+- StartGame(): Inicia el timer y el juego
+- OnGameUpdate(): Llamado cada 50ms, actualiza todo
+- StopGame(): Detiene el timer
+
+3.3 GAME STATE MANAGER (ViewModels/GameStateManager.cs)
+====================================================
+**PROPÓSITO**: Gestiona el estado visual del juego (elementos del mapa, fantasmas).
+
+RESPONSABILIDADES:
+- Mantiene colecciones observables para UI binding
+- Actualiza elementos del mapa (walls, dots, cherries)
+- Sincroniza fantasmas con la UI
+- Maneja cambios de score y vidas
+
+PROPIEDADES OBSERVABLES:
+- ObservableCollection<int> LivesCollection
+- List<Rectangle> WallElements
+- List<Ellipse> DotElements
+- List<Ghost> Ghosts
+
+3.4 PLAYER MOVEMENT CONTROLLER (Services/PlayerMovementController.cs)
+==================================================================
+**PROPÓSITO**: Controla el movimiento suave y continuo del jugador.
+
+ALGORITMO DE MOVIMIENTO:
+```csharp
+// Dirección en cola - permite cambio suave de dirección
+if (player.NextDirection != Direction.None && 
+    player.NextDirection != player.CurrentDirection)
+{
+    if (CanMoveInDirection(player, player.NextDirection))
+    {
+        player.CurrentDirection = player.NextDirection;
+        player.NextDirection = Direction.None;
+    }
+}
+```
+
+CARACTERÍSTICAS:
+- MovementSpeed = 2.5 (velocidad en píxeles por frame)
+- Sistema de direcciones en cola (NextDirection)
+- Validación de colisiones antes de mover
+
+3.5 GHOST MANAGER (Services/GhostManager.cs)
+==========================================
+**PROPÓSITO**: Gestiona todos los fantasmas del juego.
+
+RESPONSABILIDADES:
+- Creación y configuración de fantasmas
+- Actualización sincronizada desde timer principal
+- Detección de colisiones con jugador
+- Gestión de estados (Normal/Scared)
+
+ALGORITMO DE COLISIÓN:
+```csharp
+// Detección de colisión usando distancia euclidiana
+double distance = Math.Sqrt(Math.Pow(player.X - ghost.X, 2) + 
+                          Math.Pow(player.Y - ghost.Y, 2));
+return distance < (player.Size + ghost.Size) / 2;
+```
+
+3.6 SCORE MANAGER (Services/ScoreManager.cs)
+==========================================
+**PROPÓSITO**: Gestiona puntuación y detección de victoria.
+
+SISTEMA DE PUNTOS:
+- Dot normal: 10 puntos
+- Power Pellet: 50 puntos  
+- Cherry: 100 puntos
+- Fantasma asustado: 200 puntos
+
+DETECCIÓN DE VICTORIA:
+```csharp
+// Cuenta elementos coleccionables restantes
+for (int y = 0; y < _mapData.Height; y++)
+{
+    for (int x = 0; x < _mapData.Width; x++)
+    {
+        var tile = _mapData.GetTile(x, y);
+        if (tile.IsVisible && (tile.Type == TileType.Dot || 
+                              tile.Type == TileType.PowerPellet))
+        {
+            remainingCollectibles++;
+        }
+    }
+}
+```
+
+3.7 SERVICE CONTAINER (Services/ServiceContainer.cs)
+==================================================
+**PROPÓSITO**: Contenedor de servicios - implementa Service Locator Pattern.
+
+PATRÓN SINGLETON:
+```csharp
+public static ServiceContainer Instance => _instance ??= new ServiceContainer();
+```
+
+INYECCIÓN DE DEPENDENCIAS:
+- Crea e inicializa todos los servicios
+- Proporciona acceso centralizado
+- Gestiona ciclo de vida de objetos
+
+================================================================================
+4. PATRONES DE DISEÑO IMPLEMENTADOS
+================================================================================
+
+4.1 MVVM (MODEL-VIEW-VIEWMODEL)
+============================
+UBICACIÓN: Toda la aplicación
+PROPÓSITO: Separación de responsabilidades UI vs lógica
+
+IMPLEMENTACIÓN:
+- Model: Entities/ y Services/
+- View: Views/ (AXAML files)
+- ViewModel: ViewModels/ (GameBoardViewModel, etc.)
+
+4.2 OBSERVER PATTERN
+==================
+UBICACIÓN: Múltiples ubicaciones (ver sección 5)
+PROPÓSITO: Notificación automática de cambios
+
+4.3 SINGLETON
+===========
+UBICACIÓN: ServiceContainer.cs
+```csharp
+private static ServiceContainer? _instance;
+public static ServiceContainer Instance => _instance ??= new ServiceContainer();
+```
+
+4.4 SERVICE LOCATOR
+=================
+UBICACIÓN: ServiceContainer.cs
+PROPÓSITO: Acceso centralizado a servicios
+VENTAJA: Desacoplamiento
+DESVENTAJA: Dependencia oculta (por eso lo refactorizamos)
+
+4.5 DEPENDENCY INJECTION
+======================
+UBICACIÓN: GameBoardViewModel constructor
+PROPÓSITO: Inversión de control y testabilidad
+
+```csharp
+public GameBoardViewModel(
+    IMapRenderer mapRenderer,
+    IPlayerMovementController playerMovementController,
+    // ... 8 dependencias inyectadas
+)
+```
+
+4.6 COMMAND PATTERN
+=================
+UBICACIÓN: ViewModels (ICommand properties)
+PROPÓSITO: Encapsulación de acciones de UI
+
+```csharp
+public ICommand PlayAgainCommand { get; }
+public ICommand GoToMenuCommand { get; }
+```
+
+4.7 FACADE PATTERN
+================
+UBICACIÓN: GameBoardViewModel propiedades delegadas
+PROPÓSITO: Interfaz simplificada a subsistemas complejos
+
+```csharp
+public int Score => _gameStateManager.Score;
+public int Lives => _gameStateManager.Lives;
+```
+
+4.8 TEMPLATE METHOD
+=================
+UBICACIÓN: IGameEntity implementaciones
+PROPÓSITO: Algoritmo común con pasos específicos
+
+4.9 STRATEGY PATTERN
+==================
+UBICACIÓN: GhostAI (diferentes comportamientos de fantasmas)
+PROPÓSITO: Algoritmos intercambiables
+
+================================================================================
+5. PATRÓN OBSERVER - UBICACIONES Y USO
+================================================================================
+
+5.1 INOTIFYPROPERTYCHANGED
+========================
+UBICACIÓN: GameBoardViewModel, Player, Ghost
+PROPÓSITO: Notificar cambios de propiedades a la UI
+
+IMPLEMENTACIÓN:
+```csharp
+public event PropertyChangedEventHandler? PropertyChanged;
+
+protected virtual void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+{
+    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+}
+```
+
+USO TÍPICO:
+```csharp
+public double X
+{
+    get => _x;
+    set { 
+        if (Math.Abs(_x - value) > 0.001) { 
+            _x = value; 
+            OnPropertyChanged(); // UI se actualiza automáticamente
+        } 
+    }
+}
+```
+
+5.2 EVENTOS PERSONALIZADOS
+========================
+
+a) GAME EVENT COORDINATOR
+UBICACIÓN: GameEventCoordinator.cs
+```csharp
+public event Action<int>? ScoreUpdated;
+public event Action<int>? LivesUpdated;
+public event Action? GameOverOccurred;
+```
+
+b) SCORE MANAGER
+UBICACIÓN: ScoreManager.cs
+```csharp
+public event Action<int>? ScoreChanged;
+public event Action? PowerPelletEaten;
+public event Action? VictoryAchieved;
+```
+
+c) LIFE MANAGER
+UBICACIÓN: LifeManager.cs
+```csharp
+public event Action<int>? LivesChanged;
+public event Action? GameOver;
+```
+
+d) GHOST MANAGER
+UBICACIÓN: GhostManager.cs
+```csharp
+public event Action<Ghost, Player>? GhostPlayerCollision;
+public event Action<Ghost, Player>? ScaredGhostEaten;
+```
+
+5.3 SUSCRIPCIONES EN GAMEBOARDVIEWMODEL
+====================================
+```csharp
+// Eventos del GameStateManager
+_gameStateManager.ScoreChanged += OnScoreChanged;
+_gameStateManager.LivesChanged += OnLivesChanged;
+_gameStateManager.MapElementsChanged += OnMapElementsChanged;
+
+// Eventos del juego
+_gameEventCoordinator.GameOverOccurred += OnGameOver;
+_scoreManager.VictoryAchieved += OnVictoryAchieved;
+
+// Eventos del controlador
+_gameController.GameUpdate += OnGameUpdate;
+```
+
+FLUJO DEL OBSERVER:
+1. ScoreManager detecta cambio → dispara ScoreChanged
+2. GameStateManager recibe evento → actualiza estado
+3. GameBoardViewModel recibe evento → notifica UI
+4. UI se actualiza automáticamente vía binding
+
+================================================================================
+6. FLUJO DE LA APLICACIÓN
+================================================================================
+
+6.1 INICIALIZACIÓN
+================
+1. App.axaml.cs → Avalonia startup
+2. MainWindow.axaml.cs → InitializeComponent()
+3. MainWindow.ShowStartMenu()
+4. StartMenuControl → StartMenuViewModel
+5. Usuario presiona "Jugar" → StartGameRequested event
+6. MainWindow.ShowGameBoard()
+
+6.2 CONFIGURACIÓN DEL JUEGO
+==========================
+1. GameBoardControl constructor
+2. GameBoardViewModel constructor:
+   ```
+   GameBoardViewModel() {
+     // Inyección de 8 dependencias
+     InitializeGame()
+   }
+   ```
+
+3. InitializeGame() sequence:
+   ```
+   InitializeGame() {
+     _gameStateManager.Initialize()           // Setup estado
+     _gameInitializationService.InitializePlayer()     // Crear jugador
+     _gameInitializationService.InitializeGhosts()     // Crear fantasmas
+     _gameInitializationService.InitializeGameSystems() // Setup sistemas
+     _gameEventCoordinator.Initialize()       // Setup eventos
+     _gameController.StartGame()              // Iniciar timer
+   }
+   ```
+
+6.3 CICLO PRINCIPAL DEL JUEGO (GAME LOOP)
+========================================
+```
+Timer (50ms) → GameController.OnGameUpdate() {
+  _gameEventCoordinator.HandlePlayerMovement(player)  // Procesar movimiento
+  _playerMovementController.UpdatePlayer()            // Actualizar jugador
+  _ghostManager.UpdateGhosts()                        // Actualizar fantasmas
+  GameUpdate event → GameBoardViewModel.OnGameUpdate() // Notificar UI
+}
+```
+
+6.4 MANEJO DE INPUT
+==================
+```
+Usuario presiona tecla → GameBoardControl.OnKeyDown() {
+  string direction = key.ToString()
+  _vm.MovePlayer(direction) {
+    _playerMovementController.StartMovement(player, direction) {
+      player.NextDirection = direction    // Encolar dirección
+      StartContinuousMovement(player)    // Activar movimiento
+    }
+  }
+}
+```
+
+6.5 DETECCIÓN DE COLISIONES
+==========================
+```
+HandlePlayerMovement(player) {
+  _scoreManager.CheckDotCollision(player) {
+    if (collision) {
+      AddPoints(points)
+      CheckVictoryCondition() → VictoryAchieved event
+    }
+  }
+  
+  _ghostManager.CheckGhostPlayerCollision(player) {
+    if (collision && ghost.State == Normal) {
+      GhostPlayerCollision event → LifeManager.LoseLife() {
+        if (lives <= 0) GameOver event
+      }
+    }
+  }
+}
+```
+
+6.6 FIN DE JUEGO
+===============
+```
+GameOver/Victory detected → {
+  GameController.StopGame()          // Detener timer
+  PlayerMovementController.StopMovement()  // Detener jugador
+  GameBoardViewModel: IsGameOverVisible = true  // Mostrar UI Game Over
+}
+
+Usuario presiona "Jugar de Nuevo" → {
+  GameInitializationService.RestartGame() {
+    Reset player position
+    Reset ghosts
+    Reset map (if not victory)
+    Reset lives
+  }
+  GameController.StartGame()         // Reiniciar ciclo
+}
+```
+
+================================================================================
+7. ÁREAS PROBABLES DE CAMBIOS
+================================================================================
+
+7.1 ALTA PROBABILIDAD
+====================
+
+a) GAMEBOARD VIEWMODEL (ViewModels/GameBoardViewModel.cs)
+RAZONES:
+- Es el coordinador principal
+- Maneja UI binding y comandos
+- Punto de integración de todos los servicios
+
+CAMBIOS TÍPICOS:
+- Nuevas propiedades para UI
+- Nuevos comandos (pausar, configuración)
+- Nuevos estados de juego
+- Integración de nuevos servicios
+
+b) GAME CONTROLLER (ViewModels/GameController.cs)
+RAZONES:
+- Controla el timing del juego
+- Fácil modificar velocidad/FPS
+
+CAMBIOS TÍPICOS:
+- Ajustar velocidad del juego (cambiar Interval)
+- Añadir pause/resume funcionalidad
+- Diferentes modos de juego
+
+c) SCORE MANAGER (Services/ScoreManager.cs)
+RAZONES:
+- Lógica de puntuación es frecuentemente ajustada
+
+CAMBIOS TÍPICOS:
+- Modificar valores de puntos
+- Nuevos tipos de elementos coleccionables
+- Multiplicadores de puntuación
+- Sistema de high scores
+
+7.2 PROBABILIDAD MEDIA
+=====================
+
+d) GHOST MANAGER (Services/GhostManager.cs)
+CAMBIOS TÍPICOS:
+- Nuevos tipos de fantasmas
+- Diferentes comportamientos de IA
+- Ajustar dificultad
+
+e) PLAYER MOVEMENT CONTROLLER (Services/PlayerMovementController.cs)
+CAMBIOS TÍPICOS:
+- Ajustar velocidad de movimiento
+- Nuevos tipos de movimiento (teletransporte)
+- Power-ups que afecten velocidad
+
+7.3 BAJA PROBABILIDAD
+====================
+
+f) SERVICE CONTAINER (Services/ServiceContainer.cs)
+- Solo cambiaría al añadir nuevos servicios
+
+g) MAP DATA (Models/Map/)
+- Estructura del mapa es estable
+
+h) ENTITY MODELS (Models/Entities/)
+- Entidades básicas raramente cambian
+
+================================================================================
+8. TERMINOLOGÍA Y CONCEPTOS AVANZADOS
+================================================================================
+
+8.1 DEPENDENCY INJECTION (DI)
+============================
+DEFINICIÓN: Patrón donde las dependencias se "inyectan" en lugar de crear dentro de la clase.
+
+ANTES (MAL):
+```csharp
+public class GameBoardViewModel {
+    private ScoreManager _scoreManager = new ScoreManager(); // ❌ Acoplado
+}
+```
+
+DESPUÉS (BIEN):
+```csharp
+public class GameBoardViewModel {
+    private readonly IScoreManager _scoreManager;
+    
+    public GameBoardViewModel(IScoreManager scoreManager) {
+        _scoreManager = scoreManager; // ✅ Inyectado
+    }
+}
+```
+
+VENTAJAS:
+- Testabilidad (mocks)
+- Flexibilidad
+- Cumple Dependency Inversion Principle
+
+8.2 MVVM BINDING
+==============
+DEFINICIÓN: Enlace automático entre ViewModel propiedades y UI elementos.
+
+BINDING UNIDIRECCIONAL (ViewModel → UI):
+```xml
+<TextBlock Text="{Binding Score}" />
+```
+
+BINDING BIDIRECCIONAL (UI ↔ ViewModel):
+```xml
+<TextBox Text="{Binding PlayerName, Mode=TwoWay}" />
+```
+
+BINDING DE COMANDOS:
+```xml
+<Button Command="{Binding PlayAgainCommand}" />
+```
+
+8.3 OBSERVABLECOLLECTION
+=======================
+DEFINICIÓN: Colección que notifica automáticamente cambios a la UI.
+
+```csharp
+public ObservableCollection<int> LivesCollection { get; }
+
+// Al modificar la colección, UI se actualiza automáticamente
+LivesCollection.Add(1);    // UI muestra nueva vida
+LivesCollection.Clear();   // UI limpia todas las vidas
+```
+
+8.4 DISPATCHERTIMER
+==================
+DEFINICIÓN: Timer que ejecuta en el hilo de UI (UI thread-safe).
+
+```csharp
+_gameUpdateTimer = new DispatcherTimer
+{
+    Interval = TimeSpan.FromMilliseconds(50)
+};
+_gameUpdateTimer.Tick += OnGameUpdate;
+```
+
+IMPORTANTE: No usar System.Timers.Timer en aplicaciones UI porque no es thread-safe.
+
+8.5 CALLER MEMBER NAME
+=====================
+```csharp
+protected virtual void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+```
+
+DEFINICIÓN: Atributo que automáticamente pasa el nombre del método/propiedad que llama.
+
+USO:
+```csharp
+public int Score {
+    set {
+        _score = value;
+        OnPropertyChanged(); // Automáticamente pasa "Score" como parámetro
+    }
+}
+```
+
+8.6 AVALONIA MARKUP
+==================
+AXAML: Avalonia's XML markup language (similar a XAML de WPF)
+
+CONCEPTOS CLAVE:
+- DataContext: Objeto del cual toma datos (ViewModel)
+- Binding: Enlace de datos
+- Command: Enlace de acciones
+- DataTemplate: Plantilla para mostrar datos
+
+================================================================================
+9. LÍNEAS DE CÓDIGO COMPLEJAS EXPLICADAS
+================================================================================
+
+9.1 DETECCIÓN DE COLISIÓN DOT
+============================
+```csharp
+// ScoreManager.cs líneas 45-50
+int tileX = (int)((playerX + playerSize / 2) / _mapData.TileSize);
+int tileY = (int)((playerY + playerSize / 2) / _mapData.TileSize);
+```
+
+EXPLICACIÓN:
+- playerX, playerY: posición en píxeles
+- playerSize / 2: centro del jugador
+- / _mapData.TileSize: convierte píxeles a coordenadas de tile
+- (int): trunca decimales para obtener índice de tile
+
+PROPÓSITO: Determinar en qué casilla del mapa está el centro del jugador.
+
+9.2 SISTEMA DE DIRECCIONES EN COLA
+=================================
+```csharp
+// PlayerMovementController.cs líneas 59-67
+if (player.NextDirection != Direction.None && 
+    player.NextDirection != player.CurrentDirection)
+{
+    if (CanMoveInDirection(player, player.NextDirection))
+    {
+        player.CurrentDirection = player.NextDirection;
+        player.NextDirection = Direction.None;
+    }
+}
+```
+
+EXPLICACIÓN:
+- NextDirection: dirección que el jugador quiere ir
+- CurrentDirection: dirección actual del jugador
+- Si hay una nueva dirección válida, cambiar inmediatamente
+- Esto permite movimiento fluido en esquinas
+
+9.3 PROPERTY CHANGED OPTIMIZATION
+===============================
+```csharp
+// Player.cs líneas 32-34
+get => _x;
+set { if (Math.Abs(_x - value) > 0.001) { _x = value; OnPropertyChanged(); } }
+```
+
+EXPLICACIÓN:
+- Math.Abs(_x - value) > 0.001: solo notifica si el cambio es significativo
+- Evita notificaciones innecesarias por diferencias de floating point
+- 0.001: tolerancia para comparación de doubles
+
+9.4 TIMER INTERVAL CALCULATION
+=============================
+```csharp
+// GameController.cs línea 54
+Interval = TimeSpan.FromMilliseconds(50) // 20 FPS
+```
+
+EXPLICACIÓN:
+- 50 milisegundos = 1/20 segundo
+- 1 segundo / 0.05 = 20 frames por segundo
+- 20 FPS es suficiente para movimiento fluido sin sobrecargar CPU
+
+9.5 DISTANCE COLLISION DETECTION
+===============================
+```csharp
+// GhostManager.cs (en la implementación de colisión)
+double distance = Math.Sqrt(Math.Pow(player.X - ghost.X, 2) + 
+                          Math.Pow(player.Y - ghost.Y, 2));
+return distance < (player.Size + ghost.Size) / 2;
+```
+
+EXPLICACIÓN:
+- Fórmula de distancia euclidiana: √((x₂-x₁)² + (y₂-y₁)²)
+- (player.Size + ghost.Size) / 2: suma de radios
+- Si distancia < suma de radios = colisión
+
+9.6 SERVICE LOCATOR SINGLETON
+============================
+```csharp
+// ServiceContainer.cs línea 17
+public static ServiceContainer Instance => _instance ??= new ServiceContainer();
+```
+
+EXPLICACIÓN:
+- ??= : null-coalescing assignment operator (C# 8.0+)
+- Si _instance es null, crea nueva instancia
+- Equivale a: if (_instance == null) _instance = new ServiceContainer();
+- Lazy initialization thread-safe
+
+9.7 MOVEMENT DELTA CALCULATION
+=============================
+```csharp
+// PlayerMovementController.cs líneas 135-142
+private (double deltaX, double deltaY) GetMovementDelta(Direction direction)
+{
+    return direction switch
+    {
+        Direction.Up => (0, -MovementSpeed),
+        Direction.Down => (0, MovementSpeed),
+        Direction.Left => (-MovementSpeed, 0),
+        Direction.Right => (MovementSpeed, 0),
+        _ => (0, 0)
+    };
+}
+```
+
+EXPLICACIÓN:
+- Tuple return: (double, double)
+- Switch expression (C# 8.0+): más conciso que switch statement
+- Y negativo = arriba (sistema de coordenadas de pantalla)
+- MovementSpeed = 2.5 píxeles por frame
+
+================================================================================
+CONCLUSIÓN
+================================================================================
+
+Este proyecto implementa una arquitectura sólida siguiendo principios SOLID y 
+patrones de diseño modernos. La separación clara de responsabilidades facilita
+el mantenimiento y la extensibilidad. El uso extensivo del patrón Observer 
+permite una comunicación desacoplada entre componentes, mientras que la 
+inyección de dependencias mejora la testabilidad.
+
+El flujo del juego está bien estructurado con un timer centralizado que 
+coordina todas las actualizaciones, eliminando problemas de sincronización
+y mejorando el rendimiento.
+
+Las áreas más propensas a cambios están identificadas, y la documentación
+de conceptos avanzados facilitará futuras modificaciones y mejoras.

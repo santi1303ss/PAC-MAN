@@ -1,0 +1,10 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Capstone.view.controls"
+        x:Class="Capstone.MainWindow"
+        Title="Pac-Man - Capstone"
+        Width="360" Height="640"
+        CanResize="False"
+        WindowStartupLocation="CenterScreen">
+  <ContentControl x:Name="MainContent" />
+</Window>

@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:viewmodels="clr-namespace:Capstone.ViewModels"
+             x:Class="Capstone.Views.View.StartMenuControl"
+             x:DataType="viewmodels:StartMenuViewModel">
+  <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
+    <TextBlock Text="PACMAN" FontSize="36" FontWeight="Bold" HorizontalAlignment="Center"/>
+    <Button Content="▶️ Iniciar Juego" Width="200" Command="{Binding StartGameCommand}"/>
+    <Button Content="🏆 Score Board" Width="200" Command="{Binding ShowScoreBoardCommand}"/>
+    <Button Content="❌ Salir" Width="200" Command="{Binding ExitCommand}"/>
+  </StackPanel>
+</UserControl>

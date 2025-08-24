@@ -1,0 +1,139 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:viewmodels="clr-namespace:Capstone.ViewModels"
+             x:Class="Capstone.Views.View.GameBoardControl"
+             x:DataType="viewmodels:GameBoardViewModel"
+             Background="Black"
+             Focusable="True">
+  <Grid>
+    <Border BorderBrush="Blue" 
+            BorderThickness="4" 
+            Margin="20"
+            Name="GameBorder"
+            Background="Black">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        
+        <!-- Score display -->
+        <StackPanel Grid.Row="0" 
+                    Orientation="Vertical" 
+                    HorizontalAlignment="Center"
+                    Margin="10">
+          <!-- Score Text -->
+          <TextBlock Text="{Binding Score, StringFormat='Score: {0}'}"
+                     Foreground="Yellow"
+                     FontSize="20"
+                     FontWeight="Bold"
+                     HorizontalAlignment="Center"/>
+          
+          <!-- Lives display -->
+          <ItemsControl ItemsSource="{Binding LivesCollection}" 
+                        HorizontalAlignment="Center"
+                        Margin="0,5,0,0">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal"/>
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Image Source="/Assets/life.png" Width="20" Height="20" Margin="2"/>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+        
+        <!-- Game Canvas -->
+        <Canvas Grid.Row="1" 
+                Width="286" 
+                Height="440" 
+                Name="GameCanvas"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Margin="0,5,0,0"
+                Background="Black">
+          <!-- Player -->
+          <Image Source="{Binding Player.CurrentSprite}"
+                 Canvas.Left="{Binding Player.X}"
+                 Canvas.Top="{Binding Player.Y}"
+                 Width="20"
+                 Height="20"
+                 Name="PlayerImage"/>
+        </Canvas>
+      </Grid>
+    </Border>
+    
+    <Button Content="Inicio" 
+            Width="100" 
+            Height="40" 
+            HorizontalAlignment="Left" 
+            VerticalAlignment="Top" 
+            Margin="10"
+            Background="Blue"
+            Foreground="White"
+            Command="{Binding GoHomeCommand}"/>
+    
+    <!-- Game Over Overlay -->
+    <Border Background="#AA000000" 
+            IsVisible="{Binding IsGameOverVisible}"
+            HorizontalAlignment="Stretch" 
+            VerticalAlignment="Stretch">
+      <Border Background="#DD000000"
+              CornerRadius="10"
+              Padding="30"
+              HorizontalAlignment="Center" 
+              VerticalAlignment="Center"
+              BorderBrush="White"
+              BorderThickness="2">
+        <StackPanel HorizontalAlignment="Center" 
+                    VerticalAlignment="Center" 
+                    Spacing="15">
+          
+          <!-- Título -->
+          <TextBlock FontSize="32" 
+                     FontWeight="Bold" 
+                     HorizontalAlignment="Center"
+                     Foreground="Gold"
+                     Text="¡VICTORIA!"
+                     IsVisible="{Binding IsVictory}"/>
+          
+          <TextBlock FontSize="32" 
+                     FontWeight="Bold" 
+                     HorizontalAlignment="Center"
+                     Foreground="Red"
+                     Text="GAME OVER"
+                     IsVisible="{Binding IsGameOver}"/>
+          
+          <!-- Score final -->
+          <TextBlock Text="{Binding Score, StringFormat='Puntuación Final: {0}'}" 
+                     FontSize="18" 
+                     Foreground="White" 
+                     HorizontalAlignment="Center"/>
+          
+          <!-- Botones -->
+          <StackPanel Orientation="Horizontal" 
+                      Spacing="15" 
+                      HorizontalAlignment="Center">
+            <Button Content="JUGAR DE NUEVO" 
+                    FontSize="14" 
+                    Padding="15,8" 
+                    Background="Green" 
+                    Foreground="White"
+                    Command="{Binding PlayAgainCommand}"/>
+            
+            <Button Content="MENÚ PRINCIPAL" 
+                    FontSize="14" 
+                    Padding="15,8" 
+                    Background="Blue" 
+                    Foreground="White"
+                    Command="{Binding GoToMenuCommand}"/>
+          </StackPanel>
+          
+        </StackPanel>
+      </Border>
+    </Border>
+  </Grid>
+</UserControl>

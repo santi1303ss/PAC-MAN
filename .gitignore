@@ -1,0 +1,7 @@
+# Carpetas de compilación y salida
+bin/
+obj/
+
+# Archivos de requisitos
+requerimientos.md
+issues.md
